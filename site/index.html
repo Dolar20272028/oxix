@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Genesis Exchange | USDT to PIX</title>
+    <script src="assets/vendor/tailwind-3.4.17.js"></script>
+    <script src="assets/vendor/lucide-1.84.0.min.js"></script>
+    <script src="assets/vendor/qrcode-1.0.0.min.js"></script>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            min-height: 100vh;
+            background-image: url('banner.jpg');
+            background-size: cover; 
+            background-position: center center;
+            background-repeat: no-repeat;
+            background-attachment: fixed;
+            font-family: 'Inter', sans-serif;
+        }
+        .glass-card {
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
+        }
+        .input-field {
+            background: rgba(0, 0, 0, 0.3);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            color: white;
+            transition: all 0.3s ease;
+        }
+        .input-field:focus {
+            border-color: #fbbf24;
+            outline: none;
+            box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.3);
+        }
+        .main-container {
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+        #qrcode img {
+            margin: 0 auto;
+        }
+        .modal-overlay {
+            background: rgba(0, 0, 0, 0.8);
+            backdrop-filter: blur(8px);
+        }
+    </style>
+</head>
+<body class="text-white">
+
+    <!-- BOTÃO DE SUPORTE FLUTUANTE -->
+    <a href="https://t.me/CryptoPix_Suporte" target="_blank" 
+       class="fixed bottom-6 right-6 z-50 bg-yellow-500 text-black p-4 rounded-full shadow-2xl hover:scale-110 transition-all active:scale-95 flex items-center justify-center group">
+        <i data-lucide="message-circle" class="w-6 h-6"></i>
+        <span class="max-w-0 overflow-hidden group-hover:max-w-xs group-hover:ml-2 transition-all duration-300 font-bold text-sm whitespace-nowrap">Suporte</span>
+    </a>
+
+    <div class="main-container">
+        <div class="glass-card w-full max-w-md rounded-3xl p-8">
+            
+            <div class="text-center mb-8">
+                <h1 class="text-3xl font-bold tracking-tight mb-2">Genesis Exchange</h1>
+                <p class="text-gray-300 text-sm">Conversão Instantânea USDT $\rightarrow$ PIX</p>
+            </div>
+
+            <div class="space-y-6">
+                <div>
+                    <label class="block text-xs font-medium uppercase tracking-wider text-gray-400 mb-2">Sua Chave PIX para Recebimento</label>
+                    <input type="text" id="pixKey" placeholder="CPF, E-mail ou Celular" 
+                           class="input-field w-full px-4 py-4 rounded-2xl text-lg font-semibold placeholder-gray-500">
+                </div>
+
+                <div>
+                    <label class="block text-xs font-medium uppercase tracking-wider text-gray-400 mb-2">Valor em USDT</label>
+                    <div class="relative">
+                        <input type="number" id="usdtAmount" placeholder="0.00" 
+                               class="input-field w-full px-4 py-4 rounded-2xl text-xl font-semibold placeholder-gray-500">
+                        <span class="absolute right-4 top-1/2 -translate-y-1/2 font-bold text-gray-400">USDT</span>
+                    </div>
+                </div>
+
+                <div class="flex justify-center">
+                    <div class="bg-yellow-500 p-2 rounded-full shadow-lg">
+                        <i data-lucide="arrow-down" class="text-black w-6 h-6"></i>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-medium uppercase tracking-wider text-gray-400 mb-2">Você recebe (BRL)</label>
+                    <div class="relative">
+                        <input type="text" id="brlAmount" readonly placeholder="R$ 0,00" 
+                               class="input-field w-full px-4 py-4 rounded-2xl text-xl font-semibold text-yellow-400 cursor-not-allowed">
+                        <span class="absolute right-4 top-1/2 -translate-y-1/2 font-bold text-gray-400">BRL</span>
+                    </div>
+                </div>
+
+                <button onclick="calculateAndSave()" 
+                        class="w-full bg-yellow-500 hover:bg-yellow-400 text-black font-bold py-4 rounded-2xl transition-all active:scale-95 flex items-center justify-center gap-2">
+                    <i data-lucide="calculator" class="w-5 h-5"></i>
+                    Simular Conversão
+                </button>
+            </div>
+
+            <div id="paymentArea" class="hidden mt-8 pt-8 border-t border-white/20 space-y-6">
+                <div class="text-center">
+                    <p class="text-xs text-gray-400 mb-2">Nº do pedido: <span id="orderId" class="font-mono text-yellow-400"></span> (informe ao suporte)</p>
+                    <a href="#" class="track-link hidden inline-flex items-center gap-1 text-xs font-bold text-yellow-400 hover:text-yellow-300 underline mb-4">
+                        <i data-lucide="external-link" class="w-3 h-3"></i> Acompanhar meu pedido / confirmar recebimento do PIX
+                    </a>
+                    <p class="text-sm text-gray-300 mb-4">Selecione a rede para depósito:</p>
+                    
+                    <div class="grid grid-cols-3 gap-2 mb-6">
+                        <!-- TRC20 desativado até a carteira e a verificação TRON serem corrigidas -->
+                        <button id="btnTRC20" disabled title="TRC20 temporariamente indisponível" class="py-2 rounded-lg text-[10px] font-bold border border-white/10 text-gray-500 cursor-not-allowed leading-tight">TRC20<br>indisponível</button>
+                        <button onclick="selectNetwork('ERC20')" id="btnERC20" class="network-btn py-2 rounded-lg text-xs font-bold border border-white/20 hover:bg-white/10 transition-all">ERC20</button>
+                        <button onclick="selectNetwork('BEP20')" id="btnBEP20" class="network-btn py-2 rounded-lg text-xs font-bold border border-white/20 hover:bg-white/10 transition-all">BEP20</button>
+                    </div>
+
+                    <div id="qrContainer" class="hidden flex flex-col items-center animate-in fade-in duration-500">
+                        <div class="bg-white p-3 rounded-2xl mb-4">
+                            <div id="qrcode"></div>
+                        </div>
+                        <p class="text-xs text-gray-400 mb-2 uppercase font-bold">Endereço da Carteira</p>
+                        <div class="flex items-center gap-2 bg-black/40 p-3 rounded-xl border border-white/10 w-full overflow-hidden mb-6">
+                            <code id="walletAddress" class="text-xs text-yellow-400 truncate"></code>
+                            <button onclick="copyAddress()" class="text-gray-400 hover:text-white transition-colors">
+                                <i data-lucide="copy" class="w-4 h-4"></i>
+                            </button>
+                        </div>
+
+                        <button onclick="openPaymentModal()" 
+                                class="w-full bg-white text-black font-bold py-4 rounded-2xl transition-all active:scale-95 flex items-center justify-center gap-2 hover:bg-gray-200">
+                            <i data-lucide="check-circle" class="w-5 h-5"></i>
+                            Já realizei o pagamento
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- RODAPÉ DE CONTATOS -->
+        <footer class="mt-12 mb-6 text-center space-y-4">
+            <div class="flex flex-wrap justify-center gap-6 text-sm font-medium">
+<a href="mailto:contact@cryptopix.io" class="flex items-center gap-2 text-gray-300 hover:text-yellow-400 transition-colors">
+                    <i data-lucide="headphones" class="w-4 h-4"></i>
+                    Contato: contact@cryptopix.io
+                </a>
+                <a href="mailto:contact@cryptopix.io" class="flex items-center gap-2 text-gray-300 hover:text-yellow-400 transition-colors">
+                    <i data-lucide="briefcase" class="w-4 h-4"></i>
+                    Comercial: contact@cryptopix.io
+                </a>
+            </div>
+            <p class="text-xs text-gray-500 uppercase tracking-widest">© 2026 Genesis Exchange - Todos os direitos reservados</p>
+        </footer>
+    </div>
+
+    <!-- MODAL DO CRONÔMETRO -->
+    <div id="timerModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 modal-overlay">
+        <div class="glass-card w-full max-w-sm rounded-3xl p-8 text-center">
+            <div class="bg-yellow-500 w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4">
+                <i data-lucide="clock" class="text-black w-8 h-8"></i>
+            </div>
+            <h2 class="text-2xl font-bold mb-2">Aguarde a Confirmação</h2>
+            <p class="text-gray-300 text-sm mb-6">Estamos processando seu depósito na rede. O valor cairá na sua conta em instantes.</p>
+            
+            <div class="text-5xl font-mono font-bold text-yellow-400 mb-8" id="countdown">05:00</div>
+            
+            <div id="timerFooter" class="space-y-4">
+                <p class="text-xs text-gray-400 italic">Se o tempo expirar e você não receber, tente simular novamente.</p>
+            </div>
+            <a href="#" class="track-link hidden mt-4 w-full bg-white/10 border border-white/30 text-white font-bold py-3 rounded-xl flex items-center justify-center gap-2 hover:bg-white/20 transition-all">
+                <i data-lucide="clipboard-check" class="w-5 h-5"></i> Acompanhar meu pedido
+            </a>
+        </div>
+    </div>
+
+    <script>
+        const wallets = {
+            'TRC20': 'tpshuvrrmbwp5scwkc3hsdxanush5njkk6',
+            'ERC20': '0xc6c86c35f6d204db217daf854e55f2a817392355',
+            'BEP20': '0xc6c86c35f6d204db217daf854e55f2a817392355'
+        };
+
+        const API_URL_CALC = 'https://oxix-wepz.onrender.com/api/v1/calc_7x';
+        const API_URL_EXEC = 'https://oxix-wepz.onrender.com/api/v1/exec_9z';
+
+        let timerInterval = null;
+
+        async function calculateAndSave() {
+            const pixKey = document.getElementById('pixKey').value;
+            const amount = document.getElementById('usdtAmount').value;
+
+            if (!pixKey) { alert('Por favor, informe sua chave PIX.'); return; }
+            if (!amount || amount <= 0) { alert('Informe um valor válido.'); return; }
+
+            try {
+                const calcResponse = await fetch(`${API_URL_CALC}?valor=${amount}`);
+                const calcData = await calcResponse.json();
+                if (calcData.error) { alert(calcData.error); return; }
+
+                const execResponse = await fetch(API_URL_EXEC, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        amount: parseFloat(amount),
+                        pix_key: pixKey,
+                        brl_value: calcData.result
+                    })
+                });
+                const execData = await execResponse.json();
+                // Só mostra a área de depósito se o pedido foi registrado no servidor.
+                if (!execResponse.ok) {
+                    const campos = execData.campos || [];
+                    if (campos.includes('pix_key')) { alert('Chave PIX inválida. Use CPF, CNPJ, e-mail, celular (+55...) ou chave aleatória.'); }
+                    else { alert(execData.error || 'Não foi possível registrar o pedido. Tente novamente.'); }
+                    return;
+                }
+                if (execData.order_id) {
+                document.getElementById('orderId').innerText = execData.order_id;
+                // Token de acesso do pedido: entregue só na criação; fica neste navegador.
+                const store = JSON.parse(localStorage.getItem('cryptopix_orders') || '{}');
+                if (execData.order_token) {
+                    store[execData.order_id] = execData.order_token;
+                    localStorage.setItem('cryptopix_orders', JSON.stringify(store));
+                }
+                const tk = store[execData.order_id];
+                const trackUrl = 'pedido.html?id=' + encodeURIComponent(execData.order_id) + (tk ? '#t=' + encodeURIComponent(tk) : '');
+                document.querySelectorAll('.track-link').forEach(a => { a.href = trackUrl; a.classList.remove('hidden'); });
+                }
+                const brlShown = (typeof execData.brl_value === 'number') ? execData.brl_value : calcData.result;
+
+                document.getElementById('brlAmount').value = `R$ ${brlShown.toLocaleString('pt-BR', {minimumFractionDigits: 2})}`;
+                document.getElementById('paymentArea').classList.remove('hidden');
+                lucide.createIcons();
+            } catch (e) {
+                alert('Erro ao conectar com o servidor.');
+            }
+        }
+
+        function selectNetwork(network) {
+            if (network === 'TRC20') { return; }  // TRC20 desativado (carteira em correção)
+            document.querySelectorAll('.network-btn').forEach(btn => {
+                btn.classList.remove('bg-yellow-500', 'text-black');
+                btn.classList.add('text-white');
+            });
+            document.getElementById(`btn${network}`).classList.add('bg-yellow-500', 'text-black');
+            document.getElementById(`btn${network}`).classList.remove('text-white');
+
+            const address = wallets[network];
+            document.getElementById('qrcode').innerHTML = "";
+            new QRCode(document.getElementById("qrcode"), {
+                text: address, width: 192, height: 192, colorDark : "#000000", colorLight : "#ffffff"
+            });
+            document.getElementById('walletAddress').innerText = address;
+            document.getElementById('qrContainer').classList.remove('hidden');
+        }
+
+        function copyAddress() {
+            navigator.clipboard.writeText(document.getElementById('walletAddress').innerText);
+            alert('Endereço copiado!');
+        }
+
+        function openPaymentModal() {
+            document.getElementById('timerModal').classList.remove('hidden');
+            document.getElementById('timerFooter').innerHTML = '<p class="text-xs text-gray-400 italic">Se o tempo expirar e você não receber, tente simular novamente.</p>';
+            startTimer(300); 
+            lucide.createIcons();
+        }
+
+        function startTimer(duration) {
+            clearInterval(timerInterval);
+            let timer = duration;
+            const display = document.getElementById('countdown');
+
+            timerInterval = setInterval(() => {
+                let minutes = parseInt(timer / 60, 10);
+                let seconds = parseInt(timer % 60, 10);
+
+                minutes = minutes < 10 ? "0" + minutes : minutes;
+                seconds = seconds < 10 ? "0" + seconds : seconds;
+
+                display.textContent = minutes + ":" + seconds;
+
+                if (--timer < 0) {
+                    clearInterval(timerInterval);
+                    document.getElementById('timerFooter').innerHTML = `
+                        <div class="mt-4 p-4 bg-red-500/20 border border-red-500/50 rounded-2xl">
+                            <p class="text-sm text-red-400 mb-4 font-medium">O tempo expirou e o depósito não foi confirmado.</p>
+                            <a href="https://t.me/CryptoPix_Suporte" target="_blank" 
+                               class="w-full bg-yellow-500 text-black font-bold py-3 rounded-xl flex items-center justify-center gap-2 hover:bg-yellow-400 transition-all">
+                                <i data-lucide="message-circle" class="w-5 h-5"></i>
+                                Falar com Suporte
+                            </a>
+                        </div>
+                    `;
+                    lucide.createIcons();
+                }
+            }, 1000);
+        }
+
+        lucide.createIcons();
+    </script>
+</body>
+</html>

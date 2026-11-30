@@ -2,9 +2,9 @@ import os
 import time
 import math
 import hmac
-import uuid
 import logging
-from fastapi import FastAPI, Request, HTTPException
+from decimal import Decimal
+from fastapi import FastAPI, Request, HTTPException, Header
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -13,8 +13,14 @@ import requests
 from collections import defaultdict
 from typing import Optional
 
+import state_machine as sm
+import client_confirmation as cc
+import notify
+from database import init_db
+from pix import validate_pix_key, InvalidPixKey
+
 # --- CONFIGURAÇÃO DE LOGS ---
-logging.basicConfig(level=logging.INFO)
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 logger = logging.getLogger("CryptoPix_Bunker")
 
 attack_logger = logging.getLogger("AttackLogger")
@@ -34,7 +40,25 @@ def safe_log(value, max_len=200):
     return text
 
 
-app = FastAPI()
+# Documentação automática DESLIGADA em produção (/docs, /redoc, /openapi.json).
+# Para uso local apenas: ENABLE_API_DOCS=1
+_docs = os.getenv("ENABLE_API_DOCS", "0") == "1"
+app = FastAPI(
+    docs_url="/docs" if _docs else None,
+    redoc_url="/redoc" if _docs else None,
+    openapi_url="/openapi.json" if _docs else None,
+)
+
+init_db()
+
+# DATABASE_PERSISTENT=1 só deve ser definido quando DATABASE_PATH aponta para
+# um disco persistente (ex.: Render Persistent Disk em /var/data).
+DB_PERSISTENT = os.getenv("DATABASE_PERSISTENT", "0") == "1"
+if not DB_PERSISTENT:
+    logger.warning("BANCO NÃO PERSISTENTE: pedidos no banco podem se perder em reinícios/deploys. "
+                   "Configure um Persistent Disk e DATABASE_PATH/DATABASE_PERSISTENT=1.")
+if not notify.enabled():
+    logger.warning("Notificações Telegram desligadas (TELEGRAM_BOT_TOKEN/TELEGRAM_CHAT_ID não configurados).")
 
 
 @app.exception_handler(RequestValidationError)
@@ -44,10 +68,10 @@ async def validation_error_handler(request: Request, exc: RequestValidationError
     campos = sorted({str(e.get("loc", ["", "?"])[-1]) for e in exc.errors()})
     return JSONResponse(status_code=422, content={"error": "Dados inválidos", "campos": campos})
 
+
 # CORS restrito às origens do site. Pode ser sobrescrito pela variável
 # ALLOWED_ORIGINS (lista separada por vírgula).
 DEFAULT_ORIGINS = "https://cryptopix.io,https://www.cryptopix.io,https://dolar20272028.github.io"
-# (a API em api.cryptopix.io é chamada A PARTIR do site; não precisa estar aqui)
 ALLOWED_ORIGINS = [o.strip() for o in os.getenv("ALLOWED_ORIGINS", DEFAULT_ORIGINS).split(",") if o.strip()]
 
 app.add_middleware(
@@ -55,7 +79,7 @@ app.add_middleware(
     allow_origins=ALLOWED_ORIGINS,
     allow_credentials=False,
     allow_methods=["GET", "POST", "OPTIONS"],
-    allow_headers=["Content-Type"],
+    allow_headers=["Content-Type", "X-Order-Token"],  # X-Admin-Token NÃO é liberado para navegadores
 )
 
 request_history = defaultdict(list)
@@ -119,34 +143,51 @@ async def rate_limit_middleware(request: Request, call_next):
 
 
 # --- CONFIGURAÇÕES DE NEGÓCIO ---
-PROFIT_MARGIN = 0.065  # 6.5% de lucro real
-MAX_LIMIT = 10000.0    # Trava de 10k USDT
+PROFIT_MARGIN = Decimal("0.065")  # 6.5% de lucro real
+MIN_LIMIT = float(os.getenv("MIN_LIMIT_USDT", "1"))       # mínimo por operação
+MAX_LIMIT = float(os.getenv("MAX_LIMIT_USDT", "10000"))   # Trava de 10k USDT
 PRICE_CACHE_TTL = 60        # segundos: evita estourar o limite da CoinGecko
 PRICE_MAX_STALE = 600       # segundos: idade máxima de uma cotação de reserva
 PRICE_MIN, PRICE_MAX = 1.0, 50.0  # sanidade: cotação USDT/BRL fora disso é rejeitada
-BRL_MISMATCH_TOLERANCE = 0.01     # 1%
+BRL_MISMATCH_TOLERANCE = Decimal("0.01")  # 1%
+
+
+def _amount_ok(v: float) -> bool:
+    if v is None or not math.isfinite(v):
+        return False
+    if Decimal(str(v)).as_tuple().exponent < -6:  # USDT tem no máximo 6 casas
+        return False
+    return MIN_LIMIT <= v <= MAX_LIMIT
 
 
 # Modelos para as rotas de execução
 class TransactionRequest(BaseModel):
-    amount: float = Field(gt=0, le=MAX_LIMIT)
+    amount: float
     pix_key: str = Field(min_length=1, max_length=140)
     # Valor informado pelo navegador. NÃO é confiável: serve só para conferência.
     brl_value: Optional[float] = None
 
-    @field_validator("amount", "brl_value")
+    @field_validator("amount")
     @classmethod
-    def must_be_finite(cls, v):
-        if v is not None and not math.isfinite(v):
-            raise ValueError("valor deve ser um número finito")
+    def amount_valid(cls, v):
+        if not _amount_ok(v):
+            raise ValueError("valor fora dos limites")
+        return v
+
+    @field_validator("brl_value")
+    @classmethod
+    def brl_finite(cls, v):
+        if v is not None and (not math.isfinite(v) or v < 0 or v > 10_000_000):
+            raise ValueError("valor BRL inválido")
         return v
 
     @field_validator("pix_key")
     @classmethod
-    def clean_pix_key(cls, v):
-        v = v.strip()
-        if not v or any(not ch.isprintable() for ch in v):
-            raise ValueError("chave PIX inválida")
+    def pix_valid(cls, v):
+        try:
+            validate_pix_key(v)
+        except InvalidPixKey as e:
+            raise ValueError(str(e))
         return v
 
 
@@ -185,7 +226,7 @@ def price_unavailable_response():
 
 # ROTA DE STATUS
 @app.get("/check_status")
-async def check_status():
+def check_status():
     try:
         price = get_usdt_price()
     except PriceUnavailable:
@@ -199,65 +240,127 @@ async def check_status():
 
 # ROTA DE CÁLCULO BLINDADA
 @app.get("/api/v1/calc_7x")
-async def simulate(valor: Optional[float] = None, amount: Optional[float] = None):
+def simulate(valor: Optional[float] = None, amount: Optional[float] = None):
     final_amount = valor if valor is not None else amount
 
     if final_amount is None or not math.isfinite(final_amount) or final_amount <= 0:
         return JSONResponse(status_code=400, content={"error": "Valor inválido"})
-
     if final_amount > MAX_LIMIT:
         return JSONResponse(status_code=400, content={"error": f"Limite máximo de {MAX_LIMIT} USDT por operação."})
+    if final_amount < MIN_LIMIT:
+        return JSONResponse(status_code=400, content={"error": f"Valor mínimo de {MIN_LIMIT} USDT por operação."})
+    if not _amount_ok(final_amount):
+        return JSONResponse(status_code=400, content={"error": "Valor inválido"})
 
     try:
         market_price = get_usdt_price()
     except PriceUnavailable:
         return price_unavailable_response()
-    client_price = market_price * (1 - PROFIT_MARGIN)
-    total_brl = final_amount * client_price
+    price_micro, cents = sm.quote_brl(sm.usdt_to_micro(final_amount), market_price, PROFIT_MARGIN)
 
     return {
         "status": "success",
         "market_price": round(market_price, 2),
-        "client_price": round(client_price, 2),
-        "result": round(total_brl, 2),
+        "client_price": round(price_micro / 1e6, 2),
+        "result": cents / 100,
         "margin": "6.5%"
     }
 
 
 @app.post("/api/v1/exec_9z")
-async def create_transaction(data: TransactionRequest):
-    # O valor em BRL é SEMPRE recalculado no servidor. O valor enviado pelo
-    # navegador pode ser forjado por qualquer pessoa e nunca deve ser usado
-    # para decidir quanto pagar via PIX.
+def create_transaction(data: TransactionRequest):
+    # O valor em BRL é SEMPRE calculado no servidor. O valor enviado pelo
+    # navegador pode ser forjado e nunca é usado para decidir quanto pagar.
     try:
         market_price = get_usdt_price()
     except PriceUnavailable:
         return price_unavailable_response()
-    server_brl = round(data.amount * market_price * (1 - PROFIT_MARGIN), 2)
-    order_id = uuid.uuid4().hex[:12].upper()
 
-    divergente = (
-        data.brl_value is not None
-        and abs(data.brl_value - server_brl) > max(0.01, server_brl * BRL_MISMATCH_TOLERANCE)
-    )
+    pix_type, pix_key = validate_pix_key(data.pix_key)
+    amount_micro = sm.usdt_to_micro(data.amount)
+    price_micro, cents = sm.quote_brl(amount_micro, market_price, PROFIT_MARGIN)
+    client_cents = None if data.brl_value is None else int((Decimal(str(data.brl_value)) * 100).to_integral_value())
 
-    logger.info(
-        f"NOVO PEDIDO {order_id}: {data.amount} USDT | VALOR BRL (servidor): R$ {server_brl} "
-        f"| cotação: {market_price} | PIX: {safe_log(data.pix_key, 140)}"
-    )
-    if divergente:
-        logger.warning(
-            f"ALERTA PEDIDO {order_id}: valor BRL enviado pelo navegador (R$ {data.brl_value}) "
-            f"difere do calculado no servidor (R$ {server_brl}). NÃO pague pelo valor do navegador."
+    try:
+        order, created = sm.create_order(amount_micro, pix_type, pix_key, price_micro, cents, client_cents)
+    except sm.OrderError as e:
+        return JSONResponse(status_code=e.status_code, content={"error": str(e)})
+
+    if created:
+        # Com banco persistente, o log mostra a chave mascarada (LGPD). Sem banco
+        # persistente, o log é a única cópia que sobrevive a um reinício: mantém
+        # a chave completa para o operador não perder o dado de pagamento.
+        pix_log = order["pix_key_masked"] if DB_PERSISTENT else safe_log(pix_key, 80)
+        logger.info(
+            f"NOVO PEDIDO {order['id']}: {amount_micro / 1e6:.6f} USDT | VALOR BRL (servidor): R$ {cents / 100:.2f} "
+            f"| cotação: {market_price} | PIX ({pix_type}): {pix_log}"
         )
+        notify.send("🆕 Novo pedido\n" + notify.order_line(order))
+        if client_cents is not None and abs(client_cents - cents) > max(1, int(cents * BRL_MISMATCH_TOLERANCE)):
+            logger.warning(
+                f"ALERTA PEDIDO {order['id']}: valor BRL enviado pelo navegador (R$ {client_cents / 100:.2f}) "
+                f"difere do calculado no servidor (R$ {cents / 100:.2f}). NÃO pague pelo valor do navegador."
+            )
+    else:
+        logger.info(f"PEDIDO REPETIDO {order['id']}: mesmo valor e chave PIX em aberto; reutilizado")
 
-    return {
+    resp = {
         "status": "pending",
-        "order_id": order_id,
-        "brl_value": server_brl,
+        "order_id": order["id"],
+        "amount_usdt": order["amount_usdt_micro"] / 1e6,
+        "brl_value": order["brl_cents_server"] / 100,
         "message": "Pedido registrado. Aguardando depósito de USDT.",
         "wallet": "T3kS...XyZ123"
     }
+    # O token de acesso do cliente só é entregue NA CRIAÇÃO. Um pedido repetido
+    # não devolve o token (senão quem soubesse a chave PIX e o valor de outra
+    # pessoa conseguiria acessar o pedido dela).
+    if created:
+        resp["order_token"] = order["order_token"]
+    return resp
+
+
+# --- ÁREA DO CLIENTE: confirmação de recebimento do PIX ---
+class ClientActionBody(BaseModel):
+    lang: str = Field(default="pt", max_length=5)
+
+
+def _client_call(fn, *args):
+    try:
+        return fn(*args)
+    except sm.OrderError as e:
+        return JSONResponse(status_code=e.status_code, content={"error": str(e)})
+
+
+@app.get("/api/v1/orders/{order_id}")
+def client_order(order_id: str, x_order_token: Optional[str] = Header(None)):
+    return _client_call(cc.client_get, order_id, x_order_token)
+
+
+@app.post("/api/v1/orders/{order_id}/confirm-received")
+def client_confirm(order_id: str, body: ClientActionBody, x_order_token: Optional[str] = Header(None)):
+    result = _client_call(cc.confirm_received, order_id, x_order_token, body.lang)
+    if isinstance(result, dict):
+        logger.info(f"CLIENTE CONFIRMOU RECEBIMENTO do pedido {order_id}")
+        notify.send(f"✅ Cliente confirmou que RECEBEU o PIX\nPedido {order_id}\n"
+                    f"Valor: {result['amount_usdt']:.2f} USDT (R$ {result['brl_value']:.2f})")
+    return result
+
+
+@app.post("/api/v1/orders/{order_id}/not-received")
+def client_not_received(order_id: str, body: ClientActionBody, x_order_token: Optional[str] = Header(None)):
+    result = _client_call(cc.report_not_received, order_id, x_order_token, body.lang)
+    if isinstance(result, dict) and not result.get("already_reported"):
+        logger.warning(f"RECLAMAÇÃO: cliente informou PIX NÃO RECEBIDO no pedido {order_id}")
+        notify.send(f"🚨 Cliente informou que NÃO RECEBEU o PIX\nPedido {order_id}\n"
+                    f"Valor: {result['amount_usdt']:.2f} USDT (R$ {result['brl_value']:.2f})\n"
+                    f"Status operacional: {result['order']['status']} | idioma: {result['lang']}")
+    return result
+
+
+# Painel administrativo protegido por token (ver admin.py)
+from admin import router as admin_router  # noqa: E402
+app.include_router(admin_router)
 
 
 @app.get("/admin")

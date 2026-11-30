@@ -1,0 +1,24 @@
+# GitHub Pages (modo "Deploy from a branch", raiz): NÃO publicar nada além do site.
+# Transitório: quando Settings > Pages > Source = "GitHub Actions", o workflow
+# .github/workflows/pages.yml publica somente site/ e este arquivo pode sair.
+exclude:
+  - main.py
+  - admin.py
+  - chain.py
+  - client_confirmation.py
+  - database.py
+  - notify.py
+  - pix.py
+  - rate_limit.py
+  - state_machine.py
+  - requirements.txt
+  - attackers.log
+  - projeto_full.txt
+  - cryptopix.db
+  - tests
+  - admin_panel
+  - site
+  - "*.py"
+  - "*.log"
+  - "*.db"
+  - "*.txt"

@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex, nofollow">
+    <meta name="referrer" content="no-referrer">
+    <title>Genesis Exchange | Meu pedido</title>
+    <script src="assets/vendor/tailwind-3.4.17.js"></script>
+    <script src="assets/vendor/lucide-1.84.0.min.js"></script>
+    <style>
+        body {
+            margin: 0; min-height: 100vh; font-family: 'Inter', sans-serif;
+            background-image: url('banner.jpg'); background-size: cover; background-position: center;
+            background-repeat: no-repeat; background-attachment: fixed;
+        }
+        .glass-card {
+            background: rgba(255, 255, 255, 0.1); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.2); box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
+        }
+        .modal-overlay { background: rgba(0, 0, 0, 0.8); backdrop-filter: blur(8px); }
+        .lang-btn.active { background: #eab308; color: #000; }
+    </style>
+</head>
+<body class="text-white">
+    <div class="min-h-screen flex flex-col items-center justify-center p-5">
+        <div class="glass-card w-full max-w-md rounded-3xl p-8">
+
+            <div class="flex justify-end gap-1 mb-4" id="langSwitch">
+                <button data-lang="pt" class="lang-btn px-3 py-1 rounded-lg text-xs font-bold border border-white/20">PT</button>
+                <button data-lang="en" class="lang-btn px-3 py-1 rounded-lg text-xs font-bold border border-white/20">EN</button>
+                <button data-lang="es" class="lang-btn px-3 py-1 rounded-lg text-xs font-bold border border-white/20">ES</button>
+            </div>
+
+            <div class="text-center mb-6">
+                <h1 class="text-3xl font-bold tracking-tight mb-2">Genesis Exchange</h1>
+                <p class="text-gray-300 text-sm" data-i18n="subtitle"></p>
+            </div>
+
+            <div id="loading" class="text-center text-gray-300 text-sm" data-i18n="loading"></div>
+            <div id="error" class="hidden p-4 rounded-2xl bg-red-500/20 border border-red-500/50 text-sm text-red-300"></div>
+
+            <div id="orderBox" class="hidden space-y-6">
+                <div class="bg-black/40 rounded-2xl border border-white/10 p-5 space-y-3 text-sm">
+                    <div class="flex justify-between gap-4"><span class="text-gray-400" data-i18n="order"></span><code id="oId" class="text-yellow-400 text-xs break-all text-right"></code></div>
+                    <div class="flex justify-between gap-4"><span class="text-gray-400" data-i18n="amount"></span><span id="oAmount" class="font-semibold text-right"></span></div>
+                    <div class="flex justify-between gap-4"><span class="text-gray-400" data-i18n="date"></span><span id="oDate" class="text-right"></span></div>
+                    <div class="flex justify-between gap-4"><span class="text-gray-400" data-i18n="pix"></span><span id="oPix" class="text-right"></span></div>
+                    <div class="flex justify-between gap-4"><span class="text-gray-400" data-i18n="status"></span><span id="oStatus" class="font-semibold text-yellow-400 text-right"></span></div>
+                </div>
+
+                <div id="actions" class="space-y-3">
+                    <button id="btnConfirm"
+                            class="w-full bg-yellow-500 hover:bg-yellow-400 text-black font-bold py-4 rounded-2xl transition-all active:scale-95 flex items-center justify-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed disabled:active:scale-100">
+                        <i data-lucide="check-circle" class="w-5 h-5"></i>
+                        <span>CONFIRMO QUE RECEBI MEU PIX</span>
+                    </button>
+                    <p id="confirmHint" class="hidden text-xs text-gray-400 text-center" data-i18n="confirmHint"></p>
+                    <button id="btnNotReceived"
+                            class="w-full bg-white/10 hover:bg-white/20 border border-white/30 text-white font-bold py-4 rounded-2xl transition-all active:scale-95 flex items-center justify-center gap-2">
+                        <i data-lucide="message-circle" class="w-5 h-5"></i>
+                        <span>NÃO RECEBI — FALAR COM SUPORTE</span>
+                    </button>
+                </div>
+
+                <div id="thanks" class="hidden p-5 rounded-2xl bg-green-500/15 border border-green-500/40 text-center">
+                    <i data-lucide="party-popper" class="w-8 h-8 mx-auto mb-2 text-green-400"></i>
+                    <p class="font-semibold text-green-300">Obrigado por confirmar! Sua operação foi concluída. A CryptoPix agradece pela confiança.</p>
+                    <p id="thanksAt" class="text-xs text-gray-400 mt-2"></p>
+                </div>
+
+                <div id="reported" class="hidden p-4 rounded-2xl bg-yellow-500/10 border border-yellow-500/40 text-sm text-yellow-200" data-i18n="reported"></div>
+            </div>
+        </div>
+        <p class="mt-8 text-xs text-gray-500 uppercase tracking-widest">© 2026 Genesis Exchange</p>
+    </div>
+
+    <!-- MODAL DE ATENDIMENTO -->
+    <div id="supportModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 modal-overlay">
+        <div class="glass-card w-full max-w-sm rounded-3xl p-7">
+            <div class="bg-yellow-500 w-14 h-14 rounded-full flex items-center justify-center mx-auto mb-4">
+                <i data-lucide="headphones" class="text-black w-7 h-7"></i>
+            </div>
+            <h2 class="text-xl font-bold text-center mb-2" data-i18n="supportTitle"></h2>
+            <p class="text-gray-300 text-sm text-center mb-5" data-i18n="supportText"></p>
+            <div class="bg-black/40 rounded-2xl border border-white/10 p-4 space-y-2 text-sm mb-4">
+                <div class="flex justify-between gap-3"><span class="text-gray-400" data-i18n="order"></span><code id="sId" class="text-yellow-400 text-xs break-all text-right"></code></div>
+                <div class="flex justify-between gap-3"><span class="text-gray-400" data-i18n="amount"></span><span id="sAmount" class="text-right"></span></div>
+                <div class="flex justify-between gap-3"><span class="text-gray-400" data-i18n="date"></span><span id="sDate" class="text-right"></span></div>
+                <div class="flex justify-between gap-3"><span class="text-gray-400" data-i18n="reportedAt"></span><span id="sReported" class="text-right"></span></div>
+            </div>
+            <pre id="sMessage" class="whitespace-pre-wrap text-xs bg-black/40 border border-white/10 rounded-xl p-3 mb-4 text-gray-200"></pre>
+            <div class="space-y-2">
+                <a id="sChat" href="#" target="_blank" rel="noopener noreferrer"
+                   class="w-full bg-yellow-500 text-black font-bold py-3 rounded-xl flex items-center justify-center gap-2 hover:bg-yellow-400 transition-all">
+                    <i data-lucide="send" class="w-5 h-5"></i><span data-i18n="openChat"></span>
+                </a>
+                <button id="sCopy" class="w-full bg-white/10 border border-white/30 font-bold py-3 rounded-xl flex items-center justify-center gap-2 hover:bg-white/20">
+                    <i data-lucide="copy" class="w-5 h-5"></i><span data-i18n="copyMsg"></span>
+                </button>
+                <button id="sClose" class="w-full text-gray-400 text-sm py-2 hover:text-white" data-i18n="close"></button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+    (function () {
+        'use strict';
+        const API = 'https://oxix-wepz.onrender.com/api/v1/orders/';
+        const STORE = 'cryptopix_orders';
+        const $ = (id) => document.getElementById(id);
+
+        const T = {
+            pt: { subtitle: 'Acompanhamento do pedido', loading: 'Carregando pedido...', order: 'Pedido', amount: 'Valor',
+                  date: 'Data e horário', pix: 'Chave PIX', status: 'Situação',
+                  confirmHint: 'Disponível depois que o pagamento PIX for registrado.',
+                  reported: 'Você informou que não recebeu o PIX. Nosso suporte está analisando seu pedido.',
+                  supportTitle: 'Atendimento CryptoPix', supportText: 'Seu relato foi registrado. Envie a mensagem abaixo ao suporte para agilizar o atendimento.',
+                  reportedAt: 'Registrado em', openChat: 'Abrir chat de atendimento', copyMsg: 'Copiar mensagem', copied: 'Mensagem copiada!', close: 'Fechar',
+                  notFound: 'Pedido não encontrado neste navegador. Use o link recebido ao criar o pedido ou fale com o suporte.',
+                  netErr: 'Erro ao conectar com o servidor. Tente novamente.', popup: 'Se o chat não abriu, toque em "Abrir chat de atendimento".',
+                  st: { AGUARDANDO_DEPOSITO: 'Aguardando depósito', DEPOSITO_DETECTADO: 'Depósito detectado', DEPOSITO_CONFIRMADO: 'Depósito confirmado',
+                        AGUARDANDO_PIX: 'Aguardando pagamento PIX', PIX_PAGO: 'PIX enviado', CANCELADO: 'Cancelado' } },
+            en: { subtitle: 'Order tracking', loading: 'Loading order...', order: 'Order', amount: 'Amount',
+                  date: 'Date and time', pix: 'PIX key', status: 'Status',
+                  confirmHint: 'Available after the PIX payment is registered.',
+                  reported: 'You reported that you did not receive the PIX. Our support team is reviewing your order.',
+                  supportTitle: 'CryptoPix Support', supportText: 'Your report has been registered. Send the message below to our support team to speed things up.',
+                  reportedAt: 'Reported at', openChat: 'Open support chat', copyMsg: 'Copy message', copied: 'Message copied!', close: 'Close',
+                  notFound: 'Order not found in this browser. Use the link you received when creating the order or contact support.',
+                  netErr: 'Could not connect to the server. Please try again.', popup: 'If the chat did not open, tap "Open support chat".',
+                  st: { AGUARDANDO_DEPOSITO: 'Awaiting deposit', DEPOSITO_DETECTADO: 'Deposit detected', DEPOSITO_CONFIRMADO: 'Deposit confirmed',
+                        AGUARDANDO_PIX: 'Awaiting PIX payment', PIX_PAGO: 'PIX sent', CANCELADO: 'Cancelled' } },
+            es: { subtitle: 'Seguimiento del pedido', loading: 'Cargando pedido...', order: 'Pedido', amount: 'Monto',
+                  date: 'Fecha y hora', pix: 'Clave PIX', status: 'Estado',
+                  confirmHint: 'Disponible después de que se registre el pago PIX.',
+                  reported: 'Informaste que no recibiste el PIX. Nuestro soporte está revisando tu pedido.',
+                  supportTitle: 'Atención CryptoPix', supportText: 'Tu reporte fue registrado. Envía el mensaje de abajo a soporte para agilizar la atención.',
+                  reportedAt: 'Registrado el', openChat: 'Abrir chat de atención', copyMsg: 'Copiar mensaje', copied: '¡Mensaje copiado!', close: 'Cerrar',
+                  notFound: 'Pedido no encontrado en este navegador. Usa el enlace recibido al crear el pedido o contacta a soporte.',
+                  netErr: 'Error al conectar con el servidor. Inténtalo de nuevo.', popup: 'Si el chat no se abrió, toca "Abrir chat de atención".',
+                  st: { AGUARDANDO_DEPOSITO: 'Esperando depósito', DEPOSITO_DETECTADO: 'Depósito detectado', DEPOSITO_CONFIRMADO: 'Depósito confirmado',
+                        AGUARDANDO_PIX: 'Esperando pago PIX', PIX_PAGO: 'PIX enviado', CANCELADO: 'Cancelado' } },
+        };
+        const LOCALE = { pt: 'pt-BR', en: 'en-US', es: 'es-ES' };
+        let lang = (localStorage.getItem('cryptopix_lang') || navigator.language || 'pt').slice(0, 2);
+        if (!T[lang]) lang = 'pt';
+        let order = null, support = null;
+
+        // --- ID e token: o token vem no "#" do link (não vai ao servidor) ---
+        const orderId = (new URLSearchParams(location.search).get('id') || '').toUpperCase();
+        const saved = JSON.parse(localStorage.getItem(STORE) || '{}');
+        const hashToken = new URLSearchParams(location.hash.slice(1)).get('t');
+        if (hashToken && /^[0-9A-F]{32}$/.test(orderId)) {
+            saved[orderId] = hashToken;
+            localStorage.setItem(STORE, JSON.stringify(saved));
+            history.replaceState(null, '', location.pathname + location.search);  // tira o token da barra
+        }
+        const token = saved[orderId];
+
+        function fmt(iso) { return iso ? new Date(iso).toLocaleString(LOCALE[lang]) : '—'; }
+        function money(o) { return o.amount_usdt + ' USDT · R$ ' + Number(o.brl_value).toLocaleString('pt-BR', { minimumFractionDigits: 2 }); }
+
+        function applyLang() {
+            document.documentElement.lang = lang === 'pt' ? 'pt-br' : lang;
+            document.querySelectorAll('[data-i18n]').forEach((e) => { e.textContent = T[lang][e.dataset.i18n]; });
+            document.querySelectorAll('.lang-btn').forEach((b) => b.classList.toggle('active', b.dataset.lang === lang));
+            if (order) render(order);
+            if (support) renderSupport(support);
+        }
+
+        function fail(text) { $('loading').classList.add('hidden'); $('error').textContent = text; $('error').classList.remove('hidden'); }
+
+        function render(o) {
+            order = o;
+            $('loading').classList.add('hidden'); $('orderBox').classList.remove('hidden');
+            $('oId').textContent = o.order_id;
+            $('oAmount').textContent = money(o);
+            $('oDate').textContent = fmt(o.created_at);
+            $('oPix').textContent = o.pix_key_masked;
+            $('oStatus').textContent = T[lang].st[o.status] || o.status;
+            const confirmed = o.client_status === 'CONFIRMADO_PELO_CLIENTE';
+            $('actions').classList.toggle('hidden', confirmed);
+            $('thanks').classList.toggle('hidden', !confirmed);
+            $('thanksAt').textContent = confirmed ? fmt(o.client_status_at) : '';
+            $('btnConfirm').disabled = !o.can_confirm;
+            $('confirmHint').classList.toggle('hidden', o.can_confirm);
+            $('reported').classList.toggle('hidden', o.client_status !== 'PIX_NAO_RECEBIDO');
+            lucide.createIcons();
+        }
+
+        function renderSupport(s) {
+            support = s;
+            $('sId').textContent = s.order_id;
+            $('sAmount').textContent = money(s);
+            $('sDate').textContent = fmt(s.created_at);
+            $('sReported').textContent = fmt(s.reported_at);
+            $('sMessage').textContent = s.chat_message;
+            $('sChat').href = s.chat_url;
+            $('supportModal').classList.remove('hidden');
+            lucide.createIcons();
+        }
+
+        async function call(path, method, body) {
+            const res = await fetch(API + encodeURIComponent(orderId) + path, {
+                method, headers: { 'Content-Type': 'application/json', 'X-Order-Token': token },
+                body: body ? JSON.stringify(body) : undefined, referrerPolicy: 'no-referrer',
+            });
+            const data = await res.json().catch(() => ({}));
+            return { ok: res.ok, status: res.status, data };
+        }
+
+        async function load() {
+            if (!/^[0-9A-F]{32}$/.test(orderId) || !token) { fail(T[lang].notFound); return; }
+            try {
+                const r = await call('', 'GET');
+                if (!r.ok) { fail(r.status === 404 ? T[lang].notFound : (r.data.error || T[lang].netErr)); return; }
+                render(r.data);
+            } catch (e) { fail(T[lang].netErr); }
+        }
+
+        $('btnConfirm').addEventListener('click', async () => {
+            $('btnConfirm').disabled = true;  // evita duplo clique
+            try {
+                const r = await call('/confirm-received', 'POST', { lang });
+                if (r.ok) render(r.data);
+                else { alert(r.data.error || T[lang].netErr); load(); }
+            } catch (e) { alert(T[lang].netErr); $('btnConfirm').disabled = false; }
+        });
+
+        $('btnNotReceived').addEventListener('click', async () => {
+            // A janela é aberta já no clique (senão o navegador bloqueia o pop-up)
+            const chat = window.open('', '_blank');
+            try {
+                const r = await call('/not-received', 'POST', { lang });
+                if (!r.ok) { if (chat) chat.close(); alert(r.data.error || T[lang].netErr); return; }
+                renderSupport(r.data);
+                render(r.data.order);
+                if (chat) { chat.opener = null; chat.location.href = r.data.chat_url; }
+                else { alert(T[lang].popup); }
+                navigator.clipboard && navigator.clipboard.writeText(r.data.chat_message).catch(() => {});
+            } catch (e) { if (chat) chat.close(); alert(T[lang].netErr); }
+        });
+
+        $('sCopy').addEventListener('click', () => {
+            if (support) navigator.clipboard.writeText(support.chat_message).then(() => alert(T[lang].copied));
+        });
+        $('sClose').addEventListener('click', () => $('supportModal').classList.add('hidden'));
+        $('langSwitch').addEventListener('click', (ev) => {
+            const b = ev.target.closest('[data-lang]');
+            if (!b) return;
+            lang = b.dataset.lang; localStorage.setItem('cryptopix_lang', lang); applyLang();
+        });
+
+        applyLang();
+        load();
+    })();
+    </script>
+</body>
+</html>

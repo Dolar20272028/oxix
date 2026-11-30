@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex, nofollow">
+    <title>CryptoPix | Painel de Confirmações</title>
+    <link rel="stylesheet" href="painel.css">
+</head>
+<body>
+    <header class="top">
+        <h1>Genesis Exchange <span>· Painel de confirmações</span></h1>
+        <form id="loginForm" class="login">
+            <input type="password" id="token" placeholder="Token administrativo" autocomplete="off" required>
+            <button type="submit">Entrar</button>
+            <button type="button" id="logout" class="ghost hidden">Sair</button>
+        </form>
+    </header>
+
+    <main>
+        <p id="msg" class="msg hidden"></p>
+
+        <nav class="tabs" id="tabs">
+            <button data-filtro="aguardando" class="tab active">Aguardando confirmação</button>
+            <button data-filtro="confirmados" class="tab">Confirmaram recebimento</button>
+            <button data-filtro="nao_recebidos" class="tab">Informaram não recebimento</button>
+        </nav>
+
+        <section class="card">
+            <table>
+                <thead>
+                    <tr><th>Pedido</th><th>Valor</th><th>PIX pago em</th><th>Resposta do cliente</th><th>Data/hora da resposta</th><th>Eventos</th></tr>
+                </thead>
+                <tbody id="rows"></tbody>
+            </table>
+            <p id="empty" class="muted hidden">Nenhum pedido nesta lista.</p>
+        </section>
+
+        <section class="card hidden" id="detail">
+            <div class="detail-head">
+                <h2>Pedido <code id="dId"></code></h2>
+                <button id="closeDetail" class="ghost">Fechar</button>
+            </div>
+            <dl id="dInfo" class="info"></dl>
+            <h3>Histórico de atendimento e do cliente</h3>
+            <ul id="dClient" class="timeline"></ul>
+            <form id="noteForm" class="note">
+                <textarea id="note" maxlength="1000" placeholder="Registrar atendimento (ex.: cliente contatado, comprovante enviado...)" required></textarea>
+                <button type="submit">Registrar no histórico</button>
+            </form>
+            <h3>Trilha operacional (depósito e pagamento)</h3>
+            <ul id="dOps" class="timeline"></ul>
+        </section>
+    </main>
+    <script src="painel.js"></script>
+</body>
+</html>

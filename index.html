@@ -112,10 +112,15 @@
 
             <div id="paymentArea" class="hidden mt-8 pt-8 border-t border-white/20 space-y-6">
                 <div class="text-center">
+                    <p class="text-xs text-gray-400 mb-2">Nº do pedido: <span id="orderId" class="font-mono text-yellow-400"></span> (informe ao suporte)</p>
+                    <a href="#" class="track-link hidden inline-flex items-center gap-1 text-xs font-bold text-yellow-400 hover:text-yellow-300 underline mb-4">
+                        <i data-lucide="external-link" class="w-3 h-3"></i> Acompanhar meu pedido / confirmar recebimento do PIX
+                    </a>
                     <p class="text-sm text-gray-300 mb-4">Selecione a rede para depósito:</p>
                     
                     <div class="grid grid-cols-3 gap-2 mb-6">
-                        <button onclick="selectNetwork('TRC20')" id="btnTRC20" class="network-btn py-2 rounded-lg text-xs font-bold border border-white/20 hover:bg-white/10 transition-all">TRC20</button>
+                        <!-- TRC20 desativado até a carteira e a verificação TRON serem corrigidas -->
+                        <button id="btnTRC20" disabled title="TRC20 temporariamente indisponível" class="py-2 rounded-lg text-[10px] font-bold border border-white/10 text-gray-500 cursor-not-allowed leading-tight">TRC20<br>indisponível</button>
                         <button onclick="selectNetwork('ERC20')" id="btnERC20" class="network-btn py-2 rounded-lg text-xs font-bold border border-white/20 hover:bg-white/10 transition-all">ERC20</button>
                         <button onclick="selectNetwork('BEP20')" id="btnBEP20" class="network-btn py-2 rounded-lg text-xs font-bold border border-white/20 hover:bg-white/10 transition-all">BEP20</button>
                     </div>
@@ -172,6 +177,9 @@
             <div id="timerFooter" class="space-y-4">
                 <p class="text-xs text-gray-400 italic">Se o tempo expirar e você não receber, tente simular novamente.</p>
             </div>
+            <a href="#" class="track-link hidden mt-4 w-full bg-white/10 border border-white/30 text-white font-bold py-3 rounded-xl flex items-center justify-center gap-2 hover:bg-white/20 transition-all">
+                <i data-lucide="clipboard-check" class="w-5 h-5"></i> Acompanhar meu pedido
+            </a>
         </div>
     </div>
 
@@ -199,17 +207,38 @@
                 const calcData = await calcResponse.json();
                 if (calcData.error) { alert(calcData.error); return; }
 
-                await fetch(API_URL_EXEC, {
+                const execResponse = await fetch(API_URL_EXEC, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ 
-                        amount: parseFloat(amount), 
+                    body: JSON.stringify({
+                        amount: parseFloat(amount),
                         pix_key: pixKey,
-                        brl_value: calcData.result 
+                        brl_value: calcData.result
                     })
                 });
+                const execData = await execResponse.json();
+                // Só mostra a área de depósito se o pedido foi registrado no servidor.
+                if (!execResponse.ok) {
+                    const campos = execData.campos || [];
+                    if (campos.includes('pix_key')) { alert('Chave PIX inválida. Use CPF, CNPJ, e-mail, celular (+55...) ou chave aleatória.'); }
+                    else { alert(execData.error || 'Não foi possível registrar o pedido. Tente novamente.'); }
+                    return;
+                }
+                if (execData.order_id) {
+                document.getElementById('orderId').innerText = execData.order_id;
+                // Token de acesso do pedido: entregue só na criação; fica neste navegador.
+                const store = JSON.parse(localStorage.getItem('cryptopix_orders') || '{}');
+                if (execData.order_token) {
+                    store[execData.order_id] = execData.order_token;
+                    localStorage.setItem('cryptopix_orders', JSON.stringify(store));
+                }
+                const tk = store[execData.order_id];
+                const trackUrl = 'pedido.html?id=' + encodeURIComponent(execData.order_id) + (tk ? '#t=' + encodeURIComponent(tk) : '');
+                document.querySelectorAll('.track-link').forEach(a => { a.href = trackUrl; a.classList.remove('hidden'); });
+                }
+                const brlShown = (typeof execData.brl_value === 'number') ? execData.brl_value : calcData.result;
 
-                document.getElementById('brlAmount').value = `R$ ${calcData.result.toLocaleString('pt-BR', {minimumFractionDigits: 2})}`;
+                document.getElementById('brlAmount').value = `R$ ${brlShown.toLocaleString('pt-BR', {minimumFractionDigits: 2})}`;
                 document.getElementById('paymentArea').classList.remove('hidden');
                 lucide.createIcons();
             } catch (e) {
@@ -218,6 +247,7 @@
         }
 
         function selectNetwork(network) {
+            if (network === 'TRC20') { return; }  // TRC20 desativado (carteira em correção)
             document.querySelectorAll('.network-btn').forEach(btn => {
                 btn.classList.remove('bg-yellow-500', 'text-black');
                 btn.classList.add('text-white');
