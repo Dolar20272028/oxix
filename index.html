@@ -57,6 +57,23 @@
 </head>
 <body class="text-white">
 
+    <!-- TELA DE MANUTENÇÃO: aparece só quando a API informa maintenance=true (MAINTENANCE_MODE no Render) -->
+    <div id="maintenanceScreen" class="hidden fixed inset-0 z-[60] modal-overlay items-center justify-center p-6" role="alert" aria-live="assertive">
+        <div class="glass-card w-full max-w-md rounded-3xl p-8 text-center">
+            <div class="text-5xl mb-4">🔧</div>
+            <h1 class="text-2xl font-extrabold text-yellow-400 mb-6 tracking-wide">CRYPTOPIX EM MANUTENÇÃO</h1>
+            <p class="text-gray-200 mb-4 leading-relaxed">Estamos realizando uma manutenção programada para melhorias e atualizações de segurança.</p>
+            <p class="text-gray-200 mb-4 leading-relaxed">Nossa plataforma ficará temporariamente indisponível.</p>
+            <p class="mb-6 inline-block bg-yellow-500/20 border border-yellow-500/50 rounded-xl px-4 py-2 text-yellow-300 font-bold">Previsão de retorno: em até 1 hora.</p>
+            <p class="text-gray-300 mb-6 leading-relaxed">Agradecemos a compreensão. Em breve estaremos de volta!</p>
+            <a href="https://t.me/CryptoPix_Suporte" target="_blank" rel="noopener"
+               class="w-full bg-yellow-500 text-black font-bold py-3 rounded-xl flex items-center justify-center gap-2 hover:bg-yellow-400 transition-all">
+                Falar com Suporte
+            </a>
+            <p class="text-xs text-gray-400 mt-4">Já tem um pedido? Seus dados estão preservados e o acompanhamento do pedido continua disponível.</p>
+        </div>
+    </div>
+
     <!-- BOTÃO DE SUPORTE FLUTUANTE -->
     <a href="https://t.me/CryptoPix_Suporte" target="_blank" 
        class="fixed bottom-6 right-6 z-50 bg-yellow-500 text-black p-4 rounded-full shadow-2xl hover:scale-110 transition-all active:scale-95 flex items-center justify-center group">
@@ -192,6 +209,19 @@
 
         const API_URL_CALC = 'https://oxix-wepz.onrender.com/api/v1/calc_7x';
         const API_URL_EXEC = 'https://oxix-wepz.onrender.com/api/v1/exec_9z';
+        const API_URL_HEALTH = 'https://oxix-wepz.onrender.com/health';
+
+        // Modo manutenção: controlado pela API (MAINTENANCE_MODE no Render).
+        function showMaintenance() {
+            const m = document.getElementById('maintenanceScreen');
+            m.classList.remove('hidden');
+            m.classList.add('flex');
+            document.querySelector('.main-container').classList.add('hidden');
+        }
+        fetch(API_URL_HEALTH, { cache: 'no-store' })
+            .then(r => r.json())
+            .then(d => { if (d && d.maintenance === true) showMaintenance(); })
+            .catch(() => {});
 
         let timerInterval = null;
 
@@ -219,6 +249,7 @@
                 const execData = await execResponse.json();
                 // Só mostra a área de depósito se o pedido foi registrado no servidor.
                 if (!execResponse.ok) {
+                    if (execData.maintenance === true) { showMaintenance(); return; }
                     const campos = execData.campos || [];
                     if (campos.includes('pix_key')) { alert('Chave PIX inválida. Use CPF, CNPJ, e-mail, celular (+55...) ou chave aleatória.'); }
                     else { alert(execData.error || 'Não foi possível registrar o pedido. Tente novamente.'); }

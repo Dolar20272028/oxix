@@ -10,6 +10,7 @@ exclude:
   - notify.py
   - pix.py
   - rate_limit.py
+  - maintenance.py
   - state_machine.py
   - requirements.txt
   - attackers.log

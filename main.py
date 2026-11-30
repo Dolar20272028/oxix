@@ -16,6 +16,7 @@ from typing import Optional
 import state_machine as sm
 import client_confirmation as cc
 import notify
+import maintenance
 from database import init_db
 from pix import validate_pix_key, InvalidPixKey
 
@@ -59,6 +60,8 @@ if not DB_PERSISTENT:
                    "Configure um Persistent Disk e DATABASE_PATH/DATABASE_PERSISTENT=1.")
 if not notify.enabled():
     logger.warning("Notificações Telegram desligadas (TELEGRAM_BOT_TOKEN/TELEGRAM_CHAT_ID não configurados).")
+if maintenance.enabled():
+    logger.warning("MODO MANUTENÇÃO ATIVO: novos pedidos e depósitos bloqueados (MAINTENANCE_MODE).")
 
 
 @app.exception_handler(RequestValidationError)
@@ -233,6 +236,7 @@ def check_status():
         price = None
     return {
         "status": "online",
+        "maintenance": maintenance.enabled(),
         "current_price": price,
         "timestamp": time.time()
     }
@@ -269,6 +273,8 @@ def simulate(valor: Optional[float] = None, amount: Optional[float] = None):
 
 @app.post("/api/v1/exec_9z")
 def create_transaction(data: TransactionRequest):
+    if maintenance.enabled():  # nenhum pedido novo, nenhuma carteira exibida
+        return maintenance.blocked_response()
     # O valor em BRL é SEMPRE calculado no servidor. O valor enviado pelo
     # navegador pode ser forjado e nunca é usado para decidir quanto pagar.
     try:
@@ -374,7 +380,7 @@ async def admin_honeypot(request: Request):
 
 @app.get("/health")
 async def health():
-    return {"status": "online"}
+    return {"status": "online", "maintenance": maintenance.enabled()}
 
 if __name__ == "__main__":
     import uvicorn

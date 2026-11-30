@@ -20,6 +20,7 @@ from pydantic import BaseModel, Field
 import state_machine as sm
 import client_confirmation as cc
 import notify
+import maintenance
 from database import get_db
 from rate_limit import is_rate_limited, record_attempt
 
@@ -116,6 +117,8 @@ def get_order(order_id: str, request: Request, reveal_pix: bool = False):
 
 @router.post("/orders/{order_id}/deposit", dependencies=auth)
 def detect_deposit(order_id: str, body: DepositBody):
+    if maintenance.enabled():
+        raise HTTPException(status_code=503, detail="Modo manutenção: registro de novos depósitos bloqueado")
     o = _run(sm.detect_deposit, order_id, body.network, body.txid)
     notify.send(f"🔎 Depósito detectado ({o['network']}, {o['confirmations']} conf.)\n" + notify.order_line(o))
     return _public(o)
